@@ -51,3 +51,8 @@ Aşağıdaki çalışmalar 7 Aralık 2026 tarihli olup kesin hafta numarası bel
 |---|---|---|
 | [rf_spectrum_waterfall_monitor](rf_spectrum_waterfall_monitor) | 2.4 GHz kanal bazlı spektrum, şelale (waterfall) ve kanal kirliliği monitörü (Kanal 1–13, özellikle 12/13) | ESP32, Ebyte E01-ML01DP5 (
 RF24L01+ PA+LNA), WebSerial (web/index.html) |
+
+## Yardımcı Belgeler
+
+- [Donanım ve Bağlantı Şeması](docs/DONANIM.md)
+- [Kaynaklar ve Katkı Kaydı](docs/KAYNAKLAR.md)
