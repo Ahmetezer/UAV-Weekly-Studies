@@ -32,3 +32,15 @@ ESP8266 kart yöneticisi adresi: https://arduino.esp8266.com/stable/package_esp8
 - [Arduino Crypto](https://rweather.github.io/arduinolibs/)
 - [ESP8266 Arduino Core](https://arduino-esp8266.readthedocs.io/)
 - [Ultralytics YOLO](https://docs.ultralytics.com/)
+
+## Gazebo Harmonic + PX4 SITL Simülasyonları
+
+Aşağıdaki çalışmalar 7 Aralık 2026 tarihli olup kesin hafta numarası belirtilmediğinden ayrı bir klasör altında toplanmıştır:
+
+| Klasör | Çalışma | Araçlar / Notlar |
+|---|---|---|
+| [gazebo_sim_1_dron](gazebo_simulations/gazebo_sim_1_dron) | Tek dronla GPS tabanlı A -> B otonom uçuş ve iniş | PX4 SITL, Gazebo Harmonic, pymavlink |
+| [gazebo_sim_2_dron](gazebo_simulations/gazebo_sim_2_dron) | İki dronlu telemetri paylaşımlı GPS formasyon uçuşu | PX4 SITL, Gazebo Harmonic, APF |
+| [gazebo_sim_3_dron](gazebo_simulations/gazebo_sim_3_dron) | Rüzgârlı havada 3 dronlu formasyon geçişi (üçgen, dikey, yatay) | PX4 SITL, Weibull + Ornstein-Uhlenbeck rüzgâr |
+| [gazebo_sim_kup_engel](gazebo_simulations/gazebo_sim_kup_engel) | Rüzgâr altında tek dronla küp engelin üstünden geçiş | PX4 SITL, Gazebo WindEffects (README'de canlı doğrulama durumu belirtilmiştir) |
+| [gazebo_sim_yumusak_inis](gazebo_simulations/gazebo_sim_yumusak_inis) | Rüzgârlı havada tek dronla yumuşak iniş | PX4 SITL, Gazebo WindEffects (README'de canlı doğrulama durumu belirtilmiştir) |
