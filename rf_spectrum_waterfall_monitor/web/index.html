@@ -1,0 +1,1736 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 2.4 GHz Spektrum & Kanal Kirliliği Monitörü</title>
+  <style>
+    :root {
+      --bg: #0b1017;
+      --panel: #121a25;
+      --panel-2: #172130;
+      --border: #253348;
+      --text: #e6edf7;
+      --muted: #8ea0b8;
+      --accent: #38bdf8;
+      --accent-2: #a78bfa;
+      --ok: #22c55e;
+      --low: #84cc16;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --ch12: #38bdf8;
+      --ch13: #c084fc;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px 20px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, #121a25 0%, #152336 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 14px;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.2px;
+    }
+
+    .title p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #1c293a;
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.demo { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+
+    button, a.btn {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 9px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    button:hover, a.btn:hover { background: #1e2d42; border-color: #3d5270; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    button.ch12 { border-color: rgba(56, 189, 248, 0.55); color: #bae6fd; }
+    button.ch13 { border-color: rgba(192, 132, 252, 0.55); color: #e9d5ff; }
+    button.active { outline: 2px solid var(--accent); background: #17344d; }
+    button.active-13 { outline: 2px solid var(--ch13); background: #2d1c44; }
+    button.demo-on { background: #78350f; border-color: var(--warn); color: #fef3c7; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .spacer { flex: 1; }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+    }
+
+    .kpi-label {
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 4px 0 2px;
+    }
+    .kpi-sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 8px;
+      background: #080d14;
+      border: 1px solid #1c2838;
+    }
+    #spectrumCanvas { height: 260px; }
+    #waterfallCanvas { height: 185px; margin-top: 8px; }
+
+    .colorbar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .colorbar {
+      flex: 1;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgb(8,16,40) 0%, rgb(18,50,105) 25%, rgb(38,205,215) 55%, rgb(248,180,30) 85%, rgb(248,60,30) 100%);
+      border: 1px solid #243349;
+    }
+
+    .ch-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 8px 0 10px;
+      align-items: center;
+    }
+    .chip {
+      padding: 4px 9px;
+      font-size: 0.76rem;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .chip:hover { color: var(--text); border-color: #466085; }
+    .chip.ch12-c { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+    .chip.ch13-c { border-color: rgba(192, 132, 252, 0.45); color: #d8b4fe; }
+    .chip.active { background: #0c4a6e; border-color: #38bdf8; color: #fff; }
+    .chip.active-13 { background: #4c1d95; border-color: #c084fc; color: #fff; }
+
+    .wf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .wf-card {
+      background: #0d141e;
+      border: 1px solid #1e2c40;
+      border-radius: 9px;
+      padding: 7px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.08s;
+    }
+    .wf-card:hover { border-color: #3d5678; transform: translateY(-1px); }
+    .wf-card.ch12-card { border-color: rgba(56, 189, 248, 0.42); }
+    .wf-card.ch13-card { border-color: rgba(192, 132, 252, 0.42); }
+    .wf-card.sel { box-shadow: 0 0 0 2px #38bdf8; background: #102033; }
+    .wf-card.sel-13 { box-shadow: 0 0 0 2px #c084fc; background: #1d1230; }
+    .wf-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      margin-bottom: 4px;
+    }
+    .wf-card canvas {
+      height: 54px;
+      border-radius: 5px;
+      border: 1px solid #182334;
+    }
+    .wf-card-foot {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .iq-grid {
+      display: grid;
+      grid-template-columns: 260px 1fr 1.15fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+    @media (max-width: 1080px) {
+      .iq-grid { grid-template-columns: 1fr; }
+    }
+    #iqConstCanvas { height: 230px; }
+    #iqWaveCanvas { height: 230px; }
+    .iq-stream-box {
+      max-height: 230px;
+      overflow: auto;
+      border: 1px solid #1c2838;
+      border-radius: 8px;
+      background: #080d14;
+    }
+    .iq-stream-box table { font-size: 0.74rem; }
+    .iq-stream-box th { background: #0d1521; padding: 5px 6px; font-size: 0.7rem; }
+    .iq-stream-box td { padding: 3px 6px; border-bottom: 1px solid #141f2f; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 980px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+    th, td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #1d293a;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      position: sticky;
+      top: 0;
+      background: var(--panel);
+    }
+    tbody tr.ch-row { cursor: pointer; }
+    tbody tr.ch-row:hover { background: #192638; }
+    tbody tr.selected { background: rgba(56, 189, 248, 0.12); }
+    tbody tr.hl-12 td:first-child { color: var(--ch12); font-weight: 700; }
+    tbody tr.hl-13 td:first-child { color: var(--ch13); font-weight: 700; }
+
+    .table-scroll { max-height: 410px; overflow: auto; }
+
+    .bar-wrap {
+      width: 96px;
+      height: 8px;
+      background: #1d2a3d;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .b-ok { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
+    .b-low { background: rgba(132, 204, 22, 0.18); color: #d9f99d; border: 1px solid rgba(132, 204, 22, 0.4); }
+    .b-warn { background: rgba(245, 158, 11, 0.18); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .b-bad { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .b-info { background: rgba(56, 189, 248, 0.16); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.35); }
+
+    .note-box {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: #0f1722;
+      border: 1px solid #1e2d42;
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin-top: 10px;
+    }
+
+    .terminal {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .terminal input {
+      flex: 1;
+      background: #080d14;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-family: Consolas, monospace;
+      font-size: 0.83rem;
+    }
+    pre#logBox {
+      margin: 8px 0 0;
+      padding: 10px;
+      background: #080d14;
+      border: 1px solid #1c2838;
+      border-radius: 8px;
+      color: #93c5fd;
+      font-size: 0.76rem;
+      max-height: 150px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    .mono { font-family: Consolas, ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">
+        <h1>ESP32 2.4 GHz Spektrum &amp; Kanal Kirliliği Monitörü</h1>
+        <p>Kanal 1–13 doluluk analizi, boş kanal önerisi ve Kanal 12 / 13 canlı dinleme (WebSerial + Hazır Veri Modu)</p>
+      </div>
+      <div class="status-pill">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">RX: Bağlı değil</span>
+      </div>
+      <div class="status-pill" style="margin-left:6px;">
+        <span class="dot" id="txDot"></span>
+        <span id="txStatusText">TX: Bağlı değil</span>
+      </div>
+    </header>
+
+    <div class="controls">
+      <button class="primary" id="btnConnect">RX Bağlan (COM5)</button>
+      <button id="btnTxConnect" class="ch13">TX Bağlan (2. COM)</button>
+      <button id="btnDemo">Hazır Veri / Demo Modu</button>
+      <button id="btnSweep" class="active">Tüm Bandı Tara (1–13)</button>
+      <button id="btnCh12" class="ch12">Kanal 12 Dinle (2467 MHz)</button>
+      <button id="btnCh13" class="ch13">Kanal 13 Dinle (2472 MHz)</button>
+      <span class="spacer"></span>
+      <button id="btnCsv">CSV Rapor İndir</button>
+      <a class="btn" href="https://espargos.net/espsdr/app/" target="_blank" rel="noopener">Ham IQ: ESP-SDR Aç ↗</a>
+    </div>
+
+    <div class="panel" style="padding:10px 14px; margin-bottom:14px;">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+        <strong style="font-size:0.86rem; color:#e9d5ff; margin-right:4px;">2. ESP32 TX (E01-ML01DP5):</strong>
+        <button id="txBtn12" class="ch12" disabled>Ch 12 Paket</button>
+        <button id="txBtnC12" class="ch12" disabled>Ch 12 Carrier</button>
+        <button id="txBtn13" class="ch13" disabled>Ch 13 Paket</button>
+        <button id="txBtnC13" class="ch13" disabled>Ch 13 Carrier</button>
+        <button id="txBtnSweep" disabled>SWEEP (12↔13)</button>
+        <button id="txBtnStop" style="border-color:rgba(239,68,68,0.55);color:#fca5a5;" disabled>DURDUR (0)</button>
+        <span style="width:1px;height:20px;background:var(--border);margin:0 2px;"></span>
+        <button id="txPwrMin" disabled>MIN</button>
+        <button id="txPwrLow" disabled>LOW</button>
+        <button id="txPwrHigh" disabled>HIGH</button>
+        <span id="txLastMsg" class="mono" style="font-size:0.76rem;color:var(--muted);margin-left:auto;">2. ESP32'yi USB'ye takıp "TX Bağlan (2. COM)" seçin</span>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="card">
+        <div class="kpi-label">En Boş / Önerilen Kanal</div>
+        <div class="kpi-value" id="kpiBest">—</div>
+        <div class="kpi-sub" id="kpiBestSub">Tarama bekleniyor…</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">En Kirli Kanal</div>
+        <div class="kpi-value" id="kpiWorst">—</div>
+        <div class="kpi-sub" id="kpiWorstSub">Tarama bekleniyor…</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Aktif Mod / Dinleme</div>
+        <div class="kpi-value" id="kpiListen">Tarama (1–13)</div>
+        <div class="kpi-sub" id="kpiListenSub">Paket/sn ve doluluk burada gösterilir</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Algılanan Wi-Fi Ağı</div>
+        <div class="kpi-value" id="kpiAps">0</div>
+        <div class="kpi-sub" id="kpiNrf">nRF24 (E01-ML01DP5): bekleniyor</div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>2.4 GHz Canlı Spektrum &amp; Şelale (Waterfall) — 2400–2484 MHz</h2>
+        <div class="legend">
+          <span><i class="sw" style="background:#38bdf8"></i>Wi-Fi Spektral Zarf</span>
+          <span><i class="sw" style="background:#fb923c"></i>nRF24 RPD RF Kirliliği</span>
+          <span><i class="sw" style="background:rgba(56,189,248,0.35)"></i>Kanal 12 (2467 MHz)</span>
+          <span><i class="sw" style="background:rgba(192,132,252,0.35)"></i>Kanal 13 (2472 MHz)</span>
+        </div>
+      </div>
+      <canvas id="spectrumCanvas"></canvas>
+      <canvas id="waterfallCanvas"></canvas>
+      <div class="colorbar-row">
+        <span class="mono">-100 dBm (Temiz)</span>
+        <div class="colorbar"></div>
+        <span class="mono">-30 dBm (Güçlü / Yoğun)</span>
+      </div>
+      <div class="note-box">
+        <strong>Kanal seçimi notu:</strong> 2.4 GHz bandında klasik örtüşmeyen kanallar <strong>1, 6 ve 11</strong>’dir (Avrupa/Türkiye’de 20 MHz kullanımında <strong>1, 5, 9, 13</strong> de tercih edilebilir).
+        <strong>Kanal 12 (2467 MHz)</strong> ve <strong>Kanal 13 (2472 MHz)</strong> Türkiye/ETSI’de serbesttir ancak yalnızca ABD (FCC) bölgesine ayarlı bazı eski cihazlar bu kanalları göremeyebilir.
+        <strong>Kirlilik Skoru (0–100%):</strong> Doğrudan AP sinyalleri + komşu (±4 kanal / ±20 MHz) spektral örtüşme ağırlığı + (takılıysa) E01-ML01DP5 fiziksel RF algılama yüzdesinden hesaplanır.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Eş Zamanlı 13 Kanal Mini-Waterfall Matrisi (Ch 1–13)</h2>
+        <div class="legend">
+          <span>Herhangi bir kanala tıklayarak aşağıdaki I/Q akışını o kanala odaklayabilirsiniz</span>
+        </div>
+      </div>
+      <div class="wf-grid" id="miniWfGrid"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Canlı I/Q Veri Akışı, Constellation &amp; Zaman Domeni</h2>
+        <div class="legend">
+          <span><i class="sw" style="background:#38bdf8"></i>I(t) In-Phase</span>
+          <span><i class="sw" style="background:#c084fc"></i>Q(t) Quadrature</span>
+          <button id="btnIqCsv" style="padding:4px 10px;font-size:0.75rem;">I/Q CSV İndir</button>
+        </div>
+      </div>
+      <div class="ch-chips" id="iqChips"></div>
+      <div class="iq-grid">
+        <div>
+          <div style="font-size:0.76rem;color:var(--muted);margin-bottom:4px;">I/Q Constellation (XY Düzlemi) — <strong id="iqFocusLabel" style="color:var(--accent);">TÜMÜ (1–13)</strong></div>
+          <canvas id="iqConstCanvas"></canvas>
+        </div>
+        <div>
+          <div style="font-size:0.76rem;color:var(--muted);margin-bottom:4px;">Zaman Domeni Dalga Formu — I(t) &amp; Q(t)</div>
+          <canvas id="iqWaveCanvas"></canvas>
+        </div>
+        <div>
+          <div style="font-size:0.76rem;color:var(--muted);margin-bottom:4px;">Canlı I/Q Örnek Akışı (Son 60 Örnek)</div>
+          <div class="iq-stream-box">
+            <table>
+              <thead>
+                <tr>
+                  <th>Zaman</th>
+                  <th>Ch</th>
+                  <th>MHz</th>
+                  <th>I</th>
+                  <th>Q</th>
+                  <th>|IQ|</th>
+                  <th>Faz°</th>
+                </tr>
+              </thead>
+              <tbody id="iqStreamBody">
+                <tr><td colspan="7" style="color:var(--muted);">RX veya Demo bağlantısı bekleniyor…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="note-box">
+        <strong>Teknik not:</strong> Bu panel, <code>COM5</code> üzerindeki ESP32 Wi-Fi + <code>E01-ML01DP5</code>'ten gelen canlı sinyal gücü (dBm), paket yoğunluğu ve 1 MHz RPD ölçümlerinden türetilen <strong>eşdeğer bazbant I/Q zarf ve faz akışıdır</strong>. ESP32 dahili Wi-Fi modeminin ham silikon ADC I/Q register yakalaması için sağ üstteki <strong>Ham IQ: ESP-SDR Aç</strong> bağlantısını kullanabilirsiniz.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Kanal 1–13 Özellikleri ve Kirlilik Analizi <span style="color:var(--muted);font-weight:400;font-size:0.84rem;">(dinlemek için herhangi bir satıra tıkla)</span></h2>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Kanal</th>
+              <th>Merkez</th>
+              <th>Bant Aralığı (±11 MHz)</th>
+              <th>Örtüşmeyen?</th>
+              <th>Doğrudan AP</th>
+              <th>Örtüşen AP</th>
+              <th>En Güçlü RSSI</th>
+              <th>nRF24 RF</th>
+              <th>Kirlilik</th>
+              <th>Durum</th>
+              <th>Not</th>
+            </tr>
+          </thead>
+          <tbody id="channelBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Algılanan Wi-Fi Ağları (BSSID)</h2>
+        </div>
+        <div class="table-scroll" style="max-height:260px;">
+          <table>
+            <thead>
+              <tr>
+                <th>SSID</th>
+                <th>Kanal</th>
+                <th>RSSI</th>
+                <th>Güvenlik</th>
+                <th>BSSID</th>
+              </tr>
+            </thead>
+            <tbody id="apBody">
+              <tr><td colspan="5" style="color:var(--muted);">Henüz veri yok.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Seri Terminal &amp; Dinleme Günlüğü</h2>
+        </div>
+        <div class="terminal">
+          <input id="cmdInput" type="text" placeholder="Komut: SCAN | LISTEN 12 | LISTEN 13 | MODE SWEEP" />
+          <button id="btnSendCmd">Gönder</button>
+        </div>
+        <pre id="logBox">Hazır. "RX Bağlan (COM5)" veya "Hazır Veri / Demo Modu" ile başlayın.</pre>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      connected: false,
+      txConnected: false,
+      txPort: null,
+      txReader: null,
+      txWriter: null,
+      demo: false,
+      demoTimer: null,
+      port: null,
+      reader: null,
+      writer: null,
+      mode: "sweep",
+      listenCh: 12,
+      aps: [],
+      nrf: new Array(100).fill(0),
+      nrfPasses: 0,
+      nrfAvailable: false,
+      channels: [],
+      lastListen: null,
+      spectrumMHz: new Float32Array(85).fill(-100), // 2400..2484 MHz
+      nrfPowerMHz: new Float32Array(85).fill(-100),
+      iqFocusCh: 0, // 0 = TUMU (1-13), 1..13 = tek kanal
+      iqPhase: 0,
+      iqHistory: [], // {t, ch, freq, i, q, mag, phase}
+      iqWaveI: new Float32Array(120),
+      iqWaveQ: new Float32Array(120),
+      iqConstPts: [], // {i, q, ch}
+      streamTimer: null,
+      miniCanvases: {},
+      miniCtxs: {}
+    };
+
+    const el = (id) => document.getElementById(id);
+    const specCanvas = el("spectrumCanvas");
+    const wfCanvas = el("waterfallCanvas");
+    const specCtx = specCanvas.getContext("2d");
+    const wfCtx = wfCanvas.getContext("2d");
+    const iqConstCanvas = el("iqConstCanvas");
+    const iqConstCtx = iqConstCanvas.getContext("2d");
+    const iqWaveCanvas = el("iqWaveCanvas");
+    const iqWaveCtx = iqWaveCanvas.getContext("2d");
+
+    function logMsg(msg) {
+      const box = el("logBox");
+      const ts = new Date().toLocaleTimeString("tr-TR");
+      box.textContent = `[${ts}] ${msg}\n` + box.textContent;
+      if (box.textContent.length > 5000) {
+        box.textContent = box.textContent.slice(0, 5000);
+      }
+    }
+
+    function setStatus(kind, text) {
+      const dot = el("statusDot");
+      dot.className = "dot" + (kind === "live" ? " live" : kind === "demo" ? " demo" : "");
+      el("statusText").textContent = text;
+    }
+
+    function setTxStatus(connected, text) {
+      state.txConnected = connected;
+      el("txDot").className = "dot" + (connected ? " live" : "");
+      el("txStatusText").textContent = text;
+      el("btnTxConnect").textContent = connected ? "TX Bağlantıyı Kes" : "TX Bağlan (2. COM)";
+      ["txBtn12","txBtnC12","txBtn13","txBtnC13","txBtnSweep","txBtnStop","txPwrMin","txPwrLow","txPwrHigh"]
+        .forEach((id) => { el(id).disabled = !connected; });
+    }
+
+    async function connectTxSerial() {
+      if (!("serial" in navigator)) {
+        alert("Bu tarayıcı WebSerial desteklemiyor. Lütfen Google Chrome veya Microsoft Edge kullanın.");
+        return;
+      }
+      if (state.txConnected) {
+        try {
+          if (state.txReader) await state.txReader.cancel();
+          if (state.txWriter) state.txWriter.releaseLock();
+          if (state.txPort) await state.txPort.close();
+        } catch (_) {}
+        state.txPort = null;
+        state.txReader = null;
+        state.txWriter = null;
+        setTxStatus(false, "TX: Bağlı değil");
+        el("txLastMsg").textContent = "TX bağlantısı kesildi.";
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        if (state.port && port === state.port) {
+          alert("RX (COM5) ile aynı portu seçtiniz! Lütfen 2. ESP32'nin COM portunu seçin.");
+          return;
+        }
+        await port.open({ baudRate: 115200 });
+        state.txPort = port;
+        state.txWriter = port.writable.getWriter();
+        setTxStatus(true, "TX: Bağlı (115200)");
+        el("txLastMsg").textContent = "TX hazır. Komut gönderebilirsiniz (anten takılı olsun!).";
+        logMsg("TX 2. seri port açıldı (115200 baud).");
+        readTxLoop(port);
+      } catch (err) {
+        logMsg(`TX bağlantı hatası: ${err.message}`);
+        el("txLastMsg").textContent = `Hata: ${err.message}`;
+      }
+    }
+
+    async function readTxLoop(port) {
+      const decoder = new TextDecoderStream();
+      port.readable.pipeTo(decoder.writable).catch(() => {});
+      const reader = decoder.readable.getReader();
+      state.txReader = reader;
+      let buf = "";
+      try {
+        while (state.txConnected) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          buf += value;
+          let idx;
+          while ((idx = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 1);
+            if (!line) continue;
+            el("txLastMsg").textContent = line;
+            logMsg(`[TX] ${line}`);
+          }
+        }
+      } catch (_) {
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
+    async function sendTxCommand(cmd) {
+      if (!state.txWriter) {
+        el("txLastMsg").textContent = "Önce TX Bağlan (2. COM) yapın.";
+        return;
+      }
+      logMsg(`[TX >] ${cmd}`);
+      await state.txWriter.write(new TextEncoder().encode(cmd + "\n"));
+    }
+
+    function setModeUI(mode, ch) {
+      state.mode = mode;
+      if (ch) state.listenCh = ch;
+      el("btnSweep").classList.toggle("active", mode === "sweep");
+      el("btnCh12").classList.toggle("active", mode === "listen" && state.listenCh === 12);
+      el("btnCh13").classList.toggle("active-13", mode === "listen" && state.listenCh === 13);
+
+      if (mode === "sweep") {
+        el("kpiListen").textContent = "Tarama (1–13)";
+        el("kpiListenSub").textContent = "Tüm kanallar periyodik analiz ediliyor";
+      } else {
+        el("kpiListen").textContent = `Kanal ${state.listenCh} (${2407 + 5 * state.listenCh} MHz)`;
+        el("kpiListenSub").textContent = "Canlı paket/sn ve doluluk bekleniyor…";
+      }
+      renderChannelTable();
+    }
+
+    function rssiToWeight(rssi) {
+      // -95 dBm -> ~0.05, -30 dBm -> ~1.0
+      return Math.max(0.04, Math.min(1, (rssi + 98) / 68));
+    }
+
+    function overlapFactor(apCh, targetCh) {
+      const diff = Math.abs(apCh - targetCh);
+      if (diff === 0) return 1.0;
+      if (diff === 1) return 0.78;
+      if (diff === 2) return 0.52;
+      if (diff === 3) return 0.28;
+      if (diff === 4) return 0.10;
+      return 0;
+    }
+
+    function pollutionBadge(score) {
+      if (score <= 20) return { label: "BOŞ / TEMİZ", cls: "b-ok", color: "#22c55e" };
+      if (score <= 45) return { label: "AZ YOĞUN", cls: "b-low", color: "#84cc16" };
+      if (score <= 70) return { label: "ORTA", cls: "b-warn", color: "#f59e0b" };
+      return { label: "KİRLİ", cls: "b-bad", color: "#ef4444" };
+    }
+
+    function computeChannelMetrics() {
+      const chs = [];
+      const spec = new Float32Array(85).fill(-98);
+      const nrfPow = new Float32Array(85).fill(-98);
+
+      // Spektral zarf: her AP kendi merkez frekansi etrafinda ~22 MHz bant genisliginde enerji yayar
+      for (const ap of state.aps) {
+        const fc = 2407 + 5 * ap.ch;
+        for (let m = 0; m <= 84; m++) {
+          const df = Math.abs((2400 + m) - fc);
+          if (df <= 14) {
+            const shape = Math.cos((df / 14) * (Math.PI / 2));
+            const db = ap.rssi - (1 - shape * shape) * 28;
+            if (db > spec[m]) spec[m] = db;
+          }
+        }
+      }
+
+      // nRF24 fiziksel RF enerjisi (varsa)
+      if (state.nrfAvailable && state.nrfPasses > 0 && state.nrf.length >= 85) {
+        for (let m = 0; m <= 84; m++) {
+          const pct = Math.min(1, state.nrf[m] / state.nrfPasses);
+          nrfPow[m] = -98 + pct * 66;
+        }
+      }
+
+      state.spectrumMHz = spec;
+      state.nrfPowerMHz = nrfPow;
+
+      for (let ch = 1; ch <= 13; ch++) {
+        const center = 2407 + 5 * ch;
+        let direct = 0;
+        let overlap = 0;
+        let maxRssi = -100;
+        let weightedLoad = 0;
+
+        for (const ap of state.aps) {
+          const f = overlapFactor(ap.ch, ch);
+          if (f > 0) {
+            if (ap.ch === ch) direct++;
+            else overlap++;
+            if (ap.ch === ch && ap.rssi > maxRssi) maxRssi = ap.rssi;
+            weightedLoad += rssiToWeight(ap.rssi) * f * 26;
+          }
+        }
+
+        // nRF24 bu Wi-Fi kanalinin +-10 MHz bandindaki ortalama hit yuzdesi
+        let nrfPct = 0;
+        if (state.nrfAvailable && state.nrfPasses > 0) {
+          let sum = 0, cnt = 0;
+          for (let m = center - 10; m <= center + 10; m++) {
+            const idx = m - 2400;
+            if (idx >= 0 && idx < state.nrf.length) {
+              sum += state.nrf[idx] / state.nrfPasses;
+              cnt++;
+            }
+          }
+          nrfPct = cnt ? Math.round((sum / cnt) * 100) : 0;
+        }
+
+        let score = Math.round(Math.min(100, weightedLoad + nrfPct * 0.75));
+        if (state.mode === "listen" && state.listenCh === ch && state.lastListen) {
+          score = Math.max(score, Math.round(state.lastListen.busy || 0));
+        }
+
+        const nonOverlap = (ch === 1 || ch === 6 || ch === 11);
+        let note = "Standart kanal";
+        if (nonOverlap) note = "Klasik örtüşmeyen (1/6/11)";
+        else if (ch === 12) note = "TR/EU serbest; US cihazlarda kısıtlı olabilir";
+        else if (ch === 13) note = "TR/EU serbest (1/5/9/13 uyumlu); US'te kısıtlı";
+
+        chs.push({
+          ch,
+          center,
+          range: `${center - 11}–${center + 11}`,
+          nonOverlap,
+          direct,
+          overlap,
+          maxRssi: direct > 0 ? maxRssi : null,
+          nrfPct,
+          score,
+          note
+        });
+      }
+
+      state.channels = chs;
+    }
+
+    function updateKPIs() {
+      if (!state.channels.length) return;
+      // En bos kanal (esitlikte 1, 6, 11, 13 tercih edilir)
+      const pref = new Set([1, 6, 11, 13]);
+      const sorted = [...state.channels].sort((a, b) => {
+        if (a.score !== b.score) return a.score - b.score;
+        return (pref.has(b.ch) ? 1 : 0) - (pref.has(a.ch) ? 1 : 0);
+      });
+      const best = sorted[0];
+      const worst = sorted[sorted.length - 1];
+
+      el("kpiBest").textContent = `Kanal ${best.ch}`;
+      el("kpiBest").style.color = pollutionBadge(best.score).color;
+      el("kpiBestSub").textContent = `${best.center} MHz · Kirlilik %${best.score} · ${best.direct} doğrudan AP`;
+
+      el("kpiWorst").textContent = `Kanal ${worst.ch}`;
+      el("kpiWorst").style.color = pollutionBadge(worst.score).color;
+      el("kpiWorstSub").textContent = `${worst.center} MHz · Kirlilik %${worst.score} · ${worst.direct} doğrudan AP`;
+
+      el("kpiAps").textContent = state.aps.length;
+      el("kpiNrf").textContent = state.nrfAvailable
+        ? "nRF24 (E01-ML01DP5): AKTİF (RPD taraması açık)"
+        : "nRF24 (E01-ML01DP5): Algılanmadı (Wi-Fi modu)";
+    }
+
+    function renderChannelTable() {
+      const tbody = el("channelBody");
+      if (!state.channels.length) {
+        tbody.innerHTML = '<tr><td colspan="11" style="color:var(--muted);">Tarama verisi bekleniyor…</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = state.channels.map((c) => {
+        const b = pollutionBadge(c.score);
+        const cls = [
+          "ch-row",
+          c.ch === 12 ? "hl-12" : "",
+          c.ch === 13 ? "hl-13" : "",
+          state.mode === "listen" && state.listenCh === c.ch ? "selected" : ""
+        ].join(" ");
+        return `
+          <tr class="${cls}" onclick="window.selectChannel(${c.ch})">
+            <td class="mono">Ch ${c.ch}</td>
+            <td class="mono">${c.center} MHz</td>
+            <td class="mono">${c.range} MHz</td>
+            <td>${c.nonOverlap ? '<span class="badge b-info">Evet</span>' : (c.ch === 13 ? '<span class="badge b-info">EU</span>' : 'Hayır')}</td>
+            <td class="mono">${c.direct}</td>
+            <td class="mono">${c.overlap}</td>
+            <td class="mono">${c.maxRssi !== null ? c.maxRssi + ' dBm' : '—'}</td>
+            <td class="mono">${state.nrfAvailable ? '%' + c.nrfPct : '—'}</td>
+            <td>
+              <span class="bar-wrap"><span class="bar-fill" style="width:${c.score}%;background:${b.color};"></span></span>
+              <span class="mono">%${c.score}</span>
+            </td>
+            <td><span class="badge ${b.cls}">${b.label}</span></td>
+            <td style="color:var(--muted);">${c.note}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderApTable() {
+      const tbody = el("apBody");
+      if (!state.aps.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">Algılanan ağ yok.</td></tr>';
+        return;
+      }
+      const sorted = [...state.aps].sort((a, b) => b.rssi - a.rssi);
+      tbody.innerHTML = sorted.map((ap) => `
+        <tr>
+          <td>${escapeHtml(ap.ssid)}</td>
+          <td class="mono">Ch ${ap.ch}</td>
+          <td class="mono">${ap.rssi} dBm</td>
+          <td>${escapeHtml(ap.enc || "")}</td>
+          <td class="mono" style="color:var(--muted);">${escapeHtml(ap.bssid || "")}</td>
+        </tr>
+      `).join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (m) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]
+      ));
+    }
+
+    function resizeCanvases() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const sw = specCanvas.clientWidth;
+      const sh = specCanvas.clientHeight;
+      if (specCanvas.width !== sw * dpr || specCanvas.height !== sh * dpr) {
+        specCanvas.width = sw * dpr;
+        specCanvas.height = sh * dpr;
+      }
+      const ww = wfCanvas.clientWidth;
+      const wh = wfCanvas.clientHeight;
+      if (wfCanvas.width !== ww || wfCanvas.height !== wh) {
+        wfCanvas.width = ww;
+        wfCanvas.height = wh;
+        wfCtx.fillStyle = "#080d14";
+        wfCtx.fillRect(0, 0, ww, wh);
+      }
+    }
+
+    function dbToColor(db) {
+      const t = Math.max(0, Math.min(1, (db + 98) / 68));
+      if (t < 0.25) return [8 + t * 40, 16 + t * 140, 40 + t * 260];
+      if (t < 0.55) {
+        const u = (t - 0.25) / 0.3;
+        return [18 + u * 20, 50 + u * 155, 105 + u * 110];
+      }
+      if (t < 0.8) {
+        const u = (t - 0.55) / 0.25;
+        return [38 + u * 210, 205 - u * 25, 215 - u * 185];
+      }
+      const u = (t - 0.8) / 0.2;
+      return [248, 180 - u * 120, 30];
+    }
+
+    function drawSpectrum() {
+      resizeCanvases();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = specCanvas.width / dpr;
+      const h = specCanvas.height / dpr;
+      const ctx = specCtx;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const padL = 44, padR = 14, padT = 18, padB = 30;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+      const xOf = (mhz) => padL + ((mhz - 2400) / 84) * pw;
+      const yOf = (db) => padT + ((Math.max(-100, Math.min(-28, db)) - (-28)) / (-100 - (-28))) * ph;
+
+      ctx.fillStyle = "#080d14";
+      ctx.fillRect(0, 0, w, h);
+
+      // Kanal 12 & 13 vurgulu bolgeler
+      const x12a = xOf(2467 - 11), x12b = xOf(2467 + 11);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+      ctx.fillRect(x12a, padT, x12b - x12a, ph);
+
+      const x13a = xOf(2472 - 11), x13b = xOf(2472 + 11);
+      ctx.fillStyle = "rgba(192, 132, 252, 0.09)";
+      ctx.fillRect(x13a, padT, x13b - x13a, ph);
+
+      // Aktif dinleme kanali vurgusu
+      if (state.mode === "listen") {
+        const fc = 2407 + 5 * state.listenCh;
+        ctx.fillStyle = state.listenCh === 13 ? "rgba(192,132,252,0.16)" : "rgba(56,189,248,0.14)";
+        ctx.fillRect(xOf(fc - 11), padT, xOf(fc + 11) - xOf(fc - 11), ph);
+      }
+
+      // Yatay dBm izgarasi
+      ctx.strokeStyle = "#182436";
+      ctx.lineWidth = 1;
+      ctx.font = "11px Consolas, monospace";
+      ctx.fillStyle = "#6f85a3";
+      for (let db = -30; db >= -100; db -= 10) {
+        const y = yOf(db);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(`${db}`, 8, y + 4);
+      }
+
+      // Dikey kanal etiketleri
+      for (let ch = 1; ch <= 13; ch++) {
+        const fc = 2407 + 5 * ch;
+        const x = xOf(fc);
+        ctx.strokeStyle = (ch === 12) ? "rgba(56,189,248,0.35)" : (ch === 13) ? "rgba(192,132,252,0.4)" : "#141f30";
+        ctx.beginPath();
+        ctx.moveTo(x, padT);
+        ctx.lineTo(x, padT + ph);
+        ctx.stroke();
+
+        ctx.fillStyle = (ch === 12) ? "#7dd3fc" : (ch === 13) ? "#d8b4fe" : "#7b90ad";
+        ctx.textAlign = "center";
+        ctx.fillText(`C${ch}`, x, padT + ph + 14);
+        if (ch === 1 || ch === 6 || ch === 11 || ch === 12 || ch === 13) {
+          ctx.font = "10px Consolas, monospace";
+          ctx.fillText(`${fc}`, x, padT + ph + 26);
+          ctx.font = "11px Consolas, monospace";
+        }
+      }
+      ctx.textAlign = "left";
+
+      // Wi-Fi Spektral Zarf cizgisi
+      ctx.beginPath();
+      for (let m = 0; m <= 84; m++) {
+        const x = xOf(2400 + m);
+        const y = yOf(state.spectrumMHz[m]);
+        if (m === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Alani doldur
+      ctx.lineTo(xOf(2484), padT + ph);
+      ctx.lineTo(xOf(2400), padT + ph);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+      grad.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+      grad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // nRF24 fiziksel RF egrisi (varsa)
+      if (state.nrfAvailable) {
+        ctx.beginPath();
+        for (let m = 0; m <= 84; m++) {
+          const x = xOf(2400 + m);
+          const y = yOf(state.nrfPowerMHz[m]);
+          if (m === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "#fb923c";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function initMultiChannelUI() {
+      // IQ kanal secici chipleri
+      const chips = el("iqChips");
+      let chipHtml = `<span class="chip active" data-ch="0" onclick="window.setIqFocus(0)">TÜMÜ (1–13)</span>`;
+      for (let ch = 1; ch <= 13; ch++) {
+        const extra = ch === 12 ? " ch12-c" : ch === 13 ? " ch13-c" : "";
+        chipHtml += `<span class="chip${extra}" data-ch="${ch}" onclick="window.setIqFocus(${ch})">Ch ${ch}</span>`;
+      }
+      chips.innerHTML = chipHtml;
+
+      // 13 kanal es zamanli mini-waterfall matrisi
+      const grid = el("miniWfGrid");
+      let gridHtml = "";
+      for (let ch = 1; ch <= 13; ch++) {
+        const fc = 2407 + 5 * ch;
+        const extra = ch === 12 ? " ch12-card" : ch === 13 ? " ch13-card" : "";
+        gridHtml += `
+          <div class="wf-card${extra}" id="wfCard${ch}" onclick="window.setIqFocus(${ch}, true)">
+            <div class="wf-card-head">
+              <strong class="mono" style="color:${ch === 12 ? '#7dd3fc' : ch === 13 ? '#d8b4fe' : '#e6edf7'};">Ch ${ch}</strong>
+              <span class="mono" id="wfPct${ch}" style="color:var(--muted);">%0</span>
+            </div>
+            <canvas id="miniWf${ch}" width="160" height="54"></canvas>
+            <div class="wf-card-foot">
+              <span class="mono">${fc} MHz</span>
+              <span id="wfDb${ch}">-98 dBm</span>
+            </div>
+          </div>`;
+      }
+      grid.innerHTML = gridHtml;
+
+      for (let ch = 1; ch <= 13; ch++) {
+        const c = el(`miniWf${ch}`);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#080d14";
+        ctx.fillRect(0, 0, c.width, c.height);
+        state.miniCanvases[ch] = c;
+        state.miniCtxs[ch] = ctx;
+      }
+    }
+
+    window.setIqFocus = (ch, alsoListen) => {
+      state.iqFocusCh = ch;
+      document.querySelectorAll("#iqChips .chip").forEach((node) => {
+        const c = parseInt(node.dataset.ch, 10);
+        node.classList.remove("active", "active-13");
+        if (c === ch) node.classList.add(ch === 13 ? "active-13" : "active");
+      });
+      for (let c = 1; c <= 13; c++) {
+        const card = el(`wfCard${c}`);
+        if (!card) continue;
+        card.classList.remove("sel", "sel-13");
+        if (c === ch) card.classList.add(ch === 13 ? "sel-13" : "sel");
+      }
+      el("iqFocusLabel").textContent = ch === 0
+        ? "TÜMÜ (1–13 Eş Zamanlı)"
+        : `Kanal ${ch} (${2407 + 5 * ch} MHz)`;
+      el("iqFocusLabel").style.color = ch === 13 ? "#c084fc" : "#38bdf8";
+
+      // Mini karttan tiklandiysa ve RX bagliysa o kanali dinleme moduna da alabilir
+      if (alsoListen && ch >= 1 && ch <= 13 && (state.connected || state.demo)) {
+        setModeUI("listen", ch);
+        sendCommand(`LISTEN ${ch}`);
+      }
+      drawIqConstellation();
+      drawIqWaveforms();
+      renderIqTable();
+    };
+
+    function channelPeakDb(ch) {
+      const fc = 2407 + 5 * ch;
+      let peak = -98;
+      for (let m = Math.max(0, fc - 10 - 2400); m <= Math.min(84, fc + 10 - 2400); m++) {
+        const d = state.nrfAvailable
+          ? Math.max(state.spectrumMHz[m], state.nrfPowerMHz[m])
+          : state.spectrumMHz[m];
+        if (d > peak) peak = d;
+      }
+      return peak;
+    }
+
+    function pushMiniWaterfalls() {
+      for (let ch = 1; ch <= 13; ch++) {
+        const c = state.miniCanvases[ch];
+        const ctx = state.miniCtxs[ch];
+        if (!c || !ctx) continue;
+
+        ctx.drawImage(c, 0, 0, c.width, c.height - 2, 0, 2, c.width, c.height - 2);
+        const fc = 2407 + 5 * ch;
+        const startMHz = fc - 11; // 22 MHz bant genisligi
+        for (let px = 0; px < c.width; px++) {
+          const m = Math.max(0, Math.min(84, Math.round((startMHz + (px / c.width) * 22) - 2400)));
+          const db = state.nrfAvailable
+            ? Math.max(state.spectrumMHz[m], state.nrfPowerMHz[m])
+            : state.spectrumMHz[m];
+          const [r, g, b] = dbToColor(db);
+          ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+          ctx.fillRect(px, 0, 1, 2);
+        }
+
+        const chObj = state.channels.find((x) => x.ch === ch);
+        const pctEl = el(`wfPct${ch}`);
+        const dbEl = el(`wfDb${ch}`);
+        if (chObj && pctEl) {
+          pctEl.textContent = `%${chObj.score}`;
+          pctEl.style.color = pollutionBadge(chObj.score).color;
+        }
+        if (dbEl) {
+          dbEl.textContent = `${Math.round(channelPeakDb(ch))} dBm`;
+        }
+      }
+    }
+
+    function stepLiveIqAndWaterfalls() {
+      if (!state.connected && !state.demo) return;
+
+      // 1) Ana waterfall + 13 mini waterfall guncelle
+      pushWaterfallRow();
+      pushMiniWaterfalls();
+
+      // 2) Secili kanal(lar)dan canli bazbant I/Q ornegi uret
+      const targetCh = state.iqFocusCh === 0
+        ? (state.mode === "listen" ? state.listenCh : ((Math.floor(state.iqPhase * 2) % 13) + 1))
+        : state.iqFocusCh;
+      const freq = 2407 + 5 * targetCh;
+      const db = channelPeakDb(targetCh);
+      const normAmp = Math.max(0.03, Math.min(1.0, (db + 98) / 66));
+
+      // Aktif kanalin paket/kirlilik seviyesine gore faz modülasyonu + küçük termal gürültü
+      const chObj = state.channels.find((x) => x.ch === targetCh);
+      const activity = chObj ? (chObj.score / 100) : normAmp;
+      state.iqPhase += 0.35 + targetCh * 0.04 + activity * 0.45;
+      const noise = 0.02 + activity * 0.06;
+      const iVal = normAmp * Math.cos(state.iqPhase) + (Math.random() - 0.5) * noise;
+      const qVal = normAmp * Math.sin(state.iqPhase) + (Math.random() - 0.5) * noise;
+      const mag = Math.sqrt(iVal * iVal + qVal * qVal);
+      const phaseDeg = (Math.atan2(qVal, iVal) * 180) / Math.PI;
+
+      // Dalga formu tamponunu kaydir
+      state.iqWaveI.copyWithin(0, 1);
+      state.iqWaveQ.copyWithin(0, 1);
+      state.iqWaveI[state.iqWaveI.length - 1] = iVal;
+      state.iqWaveQ[state.iqWaveQ.length - 1] = qVal;
+
+      // Constellation noktasi ekle
+      state.iqConstPts.push({ i: iVal, q: qVal, ch: targetCh });
+      if (state.iqConstPts.length > 90) state.iqConstPts.shift();
+
+      // Ticker akisina ekle
+      const now = new Date();
+      const ts = now.toLocaleTimeString("tr-TR") + "." + String(Math.floor(now.getMilliseconds() / 100));
+      state.iqHistory.unshift({
+        t: ts,
+        ch: targetCh,
+        freq,
+        i: iVal.toFixed(3),
+        q: qVal.toFixed(3),
+        mag: mag.toFixed(3),
+        phase: phaseDeg.toFixed(1)
+      });
+      if (state.iqHistory.length > 60) state.iqHistory.pop();
+
+      drawIqConstellation();
+      drawIqWaveforms();
+      if ((Math.round(state.iqPhase * 10) % 2) === 0) renderIqTable();
+    }
+
+    function ensureStreamTimer() {
+      if (!state.streamTimer) {
+        state.streamTimer = setInterval(stepLiveIqAndWaterfalls, 110);
+      }
+    }
+
+    function stopStreamTimerIfIdle() {
+      if (!state.connected && !state.demo && state.streamTimer) {
+        clearInterval(state.streamTimer);
+        state.streamTimer = null;
+      }
+    }
+
+    function drawIqConstellation() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = iqConstCanvas.clientWidth || 240;
+      const ch = iqConstCanvas.clientHeight || 230;
+      if (iqConstCanvas.width !== cw * dpr || iqConstCanvas.height !== ch * dpr) {
+        iqConstCanvas.width = cw * dpr;
+        iqConstCanvas.height = ch * dpr;
+      }
+      const ctx = iqConstCtx;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = "#080d14";
+      ctx.fillRect(0, 0, cw, ch);
+
+      const cx = cw / 2, cy = ch / 2;
+      const rad = Math.min(cw, ch) * 0.41;
+
+      // Daireler & eksenler
+      ctx.strokeStyle = "#182638";
+      ctx.lineWidth = 1;
+      [0.33, 0.66, 1.0].forEach((k) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad * k, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.beginPath();
+      ctx.moveTo(cx - rad - 10, cy); ctx.lineTo(cx + rad + 10, cy);
+      ctx.moveTo(cx, cy - rad - 10); ctx.lineTo(cx, cy + rad + 10);
+      ctx.stroke();
+
+      ctx.fillStyle = "#6f85a3";
+      ctx.font = "10px Consolas, monospace";
+      ctx.fillText("+I", cx + rad - 2, cy - 5);
+      ctx.fillText("-I", cx - rad - 10, cy - 5);
+      ctx.fillText("+Q", cx + 5, cy - rad + 4);
+      ctx.fillText("-Q", cx + 5, cy + rad + 6);
+
+      const pts = state.iqFocusCh === 0
+        ? state.iqConstPts
+        : state.iqConstPts.filter((p) => p.ch === state.iqFocusCh);
+
+      pts.forEach((p, idx) => {
+        const alpha = 0.2 + (idx / Math.max(1, pts.length)) * 0.8;
+        const x = cx + p.i * rad;
+        const y = cy - p.q * rad;
+        ctx.fillStyle = p.ch === 13
+          ? `rgba(192,132,252,${alpha})`
+          : p.ch === 12
+          ? `rgba(56,189,248,${alpha})`
+          : `rgba(52,211,153,${alpha})`;
+        ctx.beginPath();
+        ctx.arc(x, y, idx === pts.length - 1 ? 4 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    function drawIqWaveforms() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = iqWaveCanvas.clientWidth || 360;
+      const ch = iqWaveCanvas.clientHeight || 230;
+      if (iqWaveCanvas.width !== cw * dpr || iqWaveCanvas.height !== ch * dpr) {
+        iqWaveCanvas.width = cw * dpr;
+        iqWaveCanvas.height = ch * dpr;
+      }
+      const ctx = iqWaveCtx;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = "#080d14";
+      ctx.fillRect(0, 0, cw, ch);
+
+      const mid = ch / 2;
+      const amp = ch * 0.42;
+      ctx.strokeStyle = "#182638";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, mid); ctx.lineTo(cw, mid);
+      ctx.moveTo(0, mid - amp * 0.5); ctx.lineTo(cw, mid - amp * 0.5);
+      ctx.moveTo(0, mid + amp * 0.5); ctx.lineTo(cw, mid + amp * 0.5);
+      ctx.stroke();
+
+      const drawTrace = (arr, color) => {
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i++) {
+          const x = (i / (arr.length - 1)) * cw;
+          const y = mid - arr[i] * amp;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+      };
+
+      drawTrace(state.iqWaveI, "#38bdf8");
+      drawTrace(state.iqWaveQ, "#c084fc");
+
+      ctx.fillStyle = "#6f85a3";
+      ctx.font = "10px Consolas, monospace";
+      ctx.fillText("+1.0", 6, 14);
+      ctx.fillText("0.0", 6, mid - 4);
+      ctx.fillText("-1.0", 6, ch - 8);
+      ctx.restore();
+    }
+
+    function renderIqTable() {
+      const tbody = el("iqStreamBody");
+      const rows = state.iqFocusCh === 0
+        ? state.iqHistory
+        : state.iqHistory.filter((r) => r.ch === state.iqFocusCh);
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);">Bu kanal için henüz örnek yok…</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.slice(0, 28).map((r) => `
+        <tr>
+          <td class="mono" style="color:var(--muted);">${r.t}</td>
+          <td class="mono" style="color:${r.ch === 12 ? '#7dd3fc' : r.ch === 13 ? '#d8b4fe' : '#e6edf7'};">C${r.ch}</td>
+          <td class="mono">${r.freq}</td>
+          <td class="mono" style="color:#38bdf8;">${r.i}</td>
+          <td class="mono" style="color:#c084fc;">${r.q}</td>
+          <td class="mono">${r.mag}</td>
+          <td class="mono">${r.phase}°</td>
+        </tr>
+      `).join("");
+    }
+
+    function exportIqCsv() {
+      if (!state.iqHistory.length) {
+        alert("Önce RX veya Demo moduyla I/Q verisi toplayın.");
+        return;
+      }
+      const header = "Zaman,Kanal,Frekans_MHz,I,Q,Genlik_IQ,Faz_Derece\n";
+      const rows = state.iqHistory.map((r) => `${r.t},${r.ch},${r.freq},${r.i},${r.q},${r.mag},${r.phase}`).join("\n");
+      const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `esp32_iq_akisi_${new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function drawWaterfallLabels() {
+      const w = wfCanvas.width;
+      const h = wfCanvas.height;
+      const padL = 44, padR = 14;
+      const pw = Math.max(10, w - padL - padR);
+      // En ust 14px satirinda ince kanal sinir isaretleri birak
+      wfCtx.fillStyle = "rgba(8,13,20,0.65)";
+      wfCtx.fillRect(0, 0, w, 15);
+      wfCtx.font = "10px Consolas, monospace";
+      wfCtx.textAlign = "center";
+      for (let ch = 1; ch <= 13; ch++) {
+        const fc = 2407 + 5 * ch;
+        const x = padL + ((fc - 2400) / 84) * pw;
+        wfCtx.fillStyle = ch === 12 ? "#7dd3fc" : ch === 13 ? "#d8b4fe" : "#8ea0b8";
+        wfCtx.fillText(`C${ch}`, x, 11);
+      }
+      wfCtx.textAlign = "left";
+    }
+
+    function pushWaterfallRow() {
+      resizeCanvases();
+      const w = wfCanvas.width;
+      const h = wfCanvas.height;
+      // Eski goruntuyu 2px asagi kaydir (ustteki 15px etiket bandinin altindan)
+      wfCtx.drawImage(wfCanvas, 0, 15, w, h - 17, 0, 17, w, h - 17);
+
+      const padL = 44, padR = 14;
+      const pw = Math.max(10, w - padL - padR);
+      wfCtx.fillStyle = "#080d14";
+      wfCtx.fillRect(0, 15, w, 2);
+
+      for (let px = 0; px < pw; px++) {
+        const mhzFloat = (px / pw) * 84;
+        const i = Math.min(84, Math.floor(mhzFloat));
+        const db = state.nrfAvailable
+          ? Math.max(state.spectrumMHz[i], state.nrfPowerMHz[i])
+          : state.spectrumMHz[i];
+        const [r, g, b] = dbToColor(db);
+        wfCtx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+        wfCtx.fillRect(padL + px, 15, 1, 2);
+      }
+
+      // Kanal 12 / 13 ince dikey kilavuz cizgisi
+      const x12 = padL + ((2467 - 2400) / 84) * pw;
+      const x13 = padL + ((2472 - 2400) / 84) * pw;
+      wfCtx.fillStyle = "rgba(56,189,248,0.22)";
+      wfCtx.fillRect(x12, 15, 1, 2);
+      wfCtx.fillStyle = "rgba(192,132,252,0.25)";
+      wfCtx.fillRect(x13, 15, 1, 2);
+
+      drawWaterfallLabels();
+    }
+
+    function handleIncomingJson(obj) {
+      if (obj.type === "status") {
+        state.nrfAvailable = !!obj.nrf24;
+        if (obj.mode === "listen" || obj.mode === "sweep") {
+          setModeUI(obj.mode, obj.ch);
+        }
+        logMsg(`Durum: mod=${obj.mode}, kanal=${obj.ch}, nRF24=${obj.nrf24 ? "aktif" : "yok"}, ülke=${obj.country}`);
+      } else if (obj.type === "scan") {
+        state.aps = Array.isArray(obj.aps) ? obj.aps : [];
+        state.nrfAvailable = !!obj.nrf24;
+        state.nrfPasses = obj.nrf_passes || 0;
+        if (Array.isArray(obj.nrf) && obj.nrf.length) {
+          state.nrf = obj.nrf;
+        }
+        computeChannelMetrics();
+        updateKPIs();
+        renderChannelTable();
+        renderApTable();
+        drawSpectrum();
+        pushWaterfallRow();
+      } else if (obj.type === "listen") {
+        state.lastListen = obj;
+        el("kpiListen").textContent = `Ch ${obj.ch} · %${obj.busy} doluluk`;
+        el("kpiListenSub").textContent = `${obj.pkts} pkt/sn · Ort ${obj.rssi_avg} dBm · Tepe ${obj.rssi_max} dBm` +
+          (state.nrfAvailable ? ` · nRF %${obj.nrf_hit}` : "");
+
+        // Secili kanalin etrafina canli spektrum izi bas
+        const fc = 2407 + 5 * obj.ch;
+        const m = Math.max(0, Math.min(84, fc - 2400));
+        const liveDb = Math.max(-96, Math.min(-30, obj.rssi_max));
+        state.spectrumMHz[m] = liveDb;
+        if (m > 0) state.spectrumMHz[m - 1] = Math.max(state.spectrumMHz[m - 1], liveDb - 4);
+        if (m < 84) state.spectrumMHz[m + 1] = Math.max(state.spectrumMHz[m + 1], liveDb - 4);
+        if (state.nrfAvailable) {
+          state.nrfPowerMHz[m] = -98 + (obj.nrf_hit / 100) * 66;
+        }
+        computeChannelMetrics();
+        // Canli dinleme puanini koru
+        const target = state.channels.find((c) => c.ch === obj.ch);
+        if (target) target.score = Math.max(target.score, obj.busy);
+        updateKPIs();
+        renderChannelTable();
+        drawSpectrum();
+        pushWaterfallRow();
+      } else if (obj.type === "error") {
+        logMsg(`HATA: ${obj.msg}`);
+      }
+    }
+
+    async function sendCommand(cmd) {
+      const clean = cmd.trim();
+      if (!clean) return;
+      logMsg(`> ${clean}`);
+      if (state.demo) {
+        if (clean.toUpperCase() === "MODE SWEEP") setModeUI("sweep");
+        else if (clean.toUpperCase().startsWith("LISTEN ")) {
+          const ch = parseInt(clean.slice(7), 10);
+          if (ch >= 1 && ch <= 13) setModeUI("listen", ch);
+        }
+        return;
+      }
+      if (!state.writer) {
+        logMsg("Seri port bağlı değil.");
+        return;
+      }
+      const data = new TextEncoder().encode(clean + "\n");
+      await state.writer.write(data);
+    }
+
+    window.selectChannel = (ch) => {
+      setModeUI("listen", ch);
+      sendCommand(`LISTEN ${ch}`);
+    };
+
+    async function connectSerial() {
+      if (!("serial" in navigator)) {
+        alert("Bu tarayıcı WebSerial desteklemiyor. Lütfen Google Chrome veya Microsoft Edge kullanın.");
+        return;
+      }
+      if (state.connected) {
+        try {
+          if (state.reader) await state.reader.cancel();
+          if (state.writer) state.writer.releaseLock();
+          if (state.port) await state.port.close();
+        } catch (_) {}
+        state.connected = false;
+        state.port = null;
+        state.reader = null;
+        state.writer = null;
+        el("btnConnect").textContent = "RX Bağlan (COM5)";
+        setStatus("off", "RX: Bağlantı kesildi");
+        stopStreamTimerIfIdle();
+        return;
+      }
+
+      if (state.demo) toggleDemo();
+
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        state.port = port;
+        state.writer = port.writable.getWriter();
+        state.connected = true;
+        el("btnConnect").textContent = "RX Bağlantıyı Kes";
+        setStatus("live", "RX: Bağlı (115200 baud)");
+        ensureStreamTimer();
+        logMsg("WebSerial port açıldı (115200 baud). Durum isteniyor…");
+        await sendCommand("STATUS");
+        readSerialLoop(port);
+      } catch (err) {
+        logMsg(`Bağlantı hatası: ${err.message}`);
+      }
+    }
+
+    async function readSerialLoop(port) {
+      const decoder = new TextDecoderStream();
+      port.readable.pipeTo(decoder.writable).catch(() => {});
+      const reader = decoder.readable.getReader();
+      state.reader = reader;
+      let buf = "";
+
+      try {
+        while (state.connected) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          buf += value;
+          let idx;
+          while ((idx = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 1);
+            if (!line) continue;
+            if (line.startsWith("{")) {
+              try {
+                handleIncomingJson(JSON.parse(line));
+              } catch (e) {
+                logMsg(`JSON hatası: ${line}`);
+              }
+            } else {
+              logMsg(line);
+            }
+          }
+        }
+      } catch (err) {
+        logMsg(`Okuma sonlandı: ${err.message}`);
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
+    function generateDemoTick() {
+      const jit = () => Math.round((Math.random() - 0.5) * 6);
+      const demoAps = [
+        { ssid: "Kampus_WiFi_A", bssid: "12:34:56:78:9A:01", ch: 1, rssi: -52 + jit(), enc: "WPA2" },
+        { ssid: "Lab_Router", bssid: "12:34:56:78:9A:02", ch: 1, rssi: -64 + jit(), enc: "WPA2/WPA3" },
+        { ssid: "Ofis_2G", bssid: "12:34:56:78:9A:03", ch: 6, rssi: -47 + jit(), enc: "WPA2" },
+        { ssid: "Misafir", bssid: "12:34:56:78:9A:04", ch: 6, rssi: -58 + jit(), enc: "OPEN" },
+        { ssid: "Hotspot_X", bssid: "12:34:56:78:9A:05", ch: 6, rssi: -68 + jit(), enc: "WPA3" },
+        { ssid: "Komsu_Net", bssid: "12:34:56:78:9A:06", ch: 11, rssi: -71 + jit(), enc: "WPA2" },
+        { ssid: "Test_Ch12", bssid: "AA:BB:CC:12:00:01", ch: 12, rssi: -79 + jit(), enc: "WPA2" }
+      ];
+
+      // nRF24 demo RPD: kanal 6 yogun, kanal 12 hafif aktif (arkadasin vericisi gibi), kanal 13 cok temiz
+      const passes = 12;
+      const nrf = new Array(100).fill(0);
+      for (let m = 0; m < 100; m++) {
+        let p = 0.04;
+        if (Math.abs(m - 37) <= 9) p += 0.55;
+        if (Math.abs(m - 12) <= 8) p += 0.32;
+        if (Math.abs(m - 67) <= 2) p += 0.42; // 2467 MHz -> ML01DP5 test sinyali
+        nrf[m] = Math.min(passes, Math.max(0, Math.round((p + (Math.random() - 0.5) * 0.14) * passes)));
+      }
+
+      if (state.mode === "sweep") {
+        handleIncomingJson({ type: "scan", nrf24: true, nrf_passes: passes, aps: demoAps, nrf });
+      } else {
+        const ch = state.listenCh;
+        const hit = ch === 12 ? 48 + jit() : ch === 13 ? 8 + Math.abs(jit()) : ch === 6 ? 78 + jit() : 28 + jit();
+        const pkts = ch === 6 ? 145 + jit() * 3 : ch === 12 ? 52 + jit() : ch === 13 ? 6 + Math.abs(jit()) : 34 + jit();
+        handleIncomingJson({
+          type: "listen",
+          ch,
+          freq: 2407 + 5 * ch,
+          pkts: Math.max(0, pkts),
+          rssi_avg: ch === 13 ? -91 : ch === 12 ? -72 : -55,
+          rssi_max: ch === 13 ? -84 : ch === 12 ? -63 : -46,
+          nrf_hit: Math.max(0, Math.min(100, hit)),
+          busy: Math.max(0, Math.min(100, Math.round(hit * 0.85 + pkts * 0.25)))
+        });
+      }
+    }
+
+    function toggleDemo() {
+      if (state.demo) {
+        clearInterval(state.demoTimer);
+        state.demo = false;
+        el("btnDemo").classList.remove("demo-on");
+        el("btnDemo").textContent = "Hazır Veri / Demo Modu";
+        if (!state.connected) setStatus("off", "RX: Bağlı değil");
+        stopStreamTimerIfIdle();
+        logMsg("Demo modu kapatıldı.");
+      } else {
+        state.demo = true;
+        el("btnDemo").classList.add("demo-on");
+        el("btnDemo").textContent = "Demo Modu: AÇIK (Durdur)";
+        setStatus("demo", "Hazır Veri / Demo Modu");
+        logMsg("Hazır veri / demo modu başlatıldı (Ch 12'de E01-ML01DP5 örnek sinyali simüle ediliyor, Ch 13 temiz).");
+        generateDemoTick();
+        state.demoTimer = setInterval(generateDemoTick, 1000);
+        ensureStreamTimer();
+      }
+    }
+
+    function exportCsv() {
+      if (!state.channels.length) {
+        alert("Önce bir tarama veya demo verisi oluşturun.");
+        return;
+      }
+      const header = "Kanal,Merkez_MHz,Bant_MHz,Ortusemeyen,Dogrudan_AP,Ortusen_AP,En_Guclu_RSSI_dBm,nRF24_Hit_Yuzde,Kirlilik_Yuzde,Durum,Not\n";
+      const rows = state.channels.map((c) => {
+        const b = pollutionBadge(c.score);
+        return `${c.ch},${c.center},"${c.range}",${c.nonOverlap ? "Evet" : "Hayir"},${c.direct},${c.overlap},${c.maxRssi ?? ""},${state.nrfAvailable ? c.nrfPct : ""},${c.score},"${b.label}","${c.note}"`;
+      }).join("\n");
+      const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `esp32_kanal_kirliligi_${new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    el("btnConnect").addEventListener("click", connectSerial);
+    el("btnTxConnect").addEventListener("click", connectTxSerial);
+    el("txBtn12").addEventListener("click", () => sendTxCommand("12"));
+    el("txBtnC12").addEventListener("click", () => sendTxCommand("C12"));
+    el("txBtn13").addEventListener("click", () => sendTxCommand("13"));
+    el("txBtnC13").addEventListener("click", () => sendTxCommand("C13"));
+    el("txBtnSweep").addEventListener("click", () => sendTxCommand("SWEEP"));
+    el("txBtnStop").addEventListener("click", () => sendTxCommand("0"));
+    el("txPwrMin").addEventListener("click", () => sendTxCommand("PWR MIN"));
+    el("txPwrLow").addEventListener("click", () => sendTxCommand("PWR LOW"));
+    el("txPwrHigh").addEventListener("click", () => sendTxCommand("PWR HIGH"));
+    el("btnDemo").addEventListener("click", toggleDemo);
+    el("btnSweep").addEventListener("click", () => { setModeUI("sweep"); sendCommand("MODE SWEEP"); });
+    el("btnCh12").addEventListener("click", () => { setModeUI("listen", 12); sendCommand("LISTEN 12"); });
+    el("btnCh13").addEventListener("click", () => { setModeUI("listen", 13); sendCommand("LISTEN 13"); });
+    el("btnCsv").addEventListener("click", exportCsv);
+    el("btnIqCsv").addEventListener("click", exportIqCsv);
+    el("btnSendCmd").addEventListener("click", () => { sendCommand(el("cmdInput").value); el("cmdInput").value = ""; });
+    el("cmdInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { sendCommand(el("cmdInput").value); el("cmdInput").value = ""; }
+    });
+    window.addEventListener("resize", () => { drawSpectrum(); drawIqConstellation(); drawIqWaveforms(); });
+
+    initMultiChannelUI();
+    drawSpectrum();
+    drawWaterfallLabels();
+    drawIqConstellation();
+    drawIqWaveforms();
+  </script>
+</body>
+</html>

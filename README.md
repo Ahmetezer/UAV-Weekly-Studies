@@ -44,3 +44,10 @@ Aşağıdaki çalışmalar 7 Aralık 2026 tarihli olup kesin hafta numarası bel
 | [gazebo_sim_3_dron](gazebo_simulations/gazebo_sim_3_dron) | Rüzgârlı havada 3 dronlu formasyon geçişi (üçgen, dikey, yatay) | PX4 SITL, Weibull + Ornstein-Uhlenbeck rüzgâr |
 | [gazebo_sim_kup_engel](gazebo_simulations/gazebo_sim_kup_engel) | Rüzgâr altında tek dronla küp engelin üstünden geçiş | PX4 SITL, Gazebo WindEffects (README'de canlı doğrulama durumu belirtilmiştir) |
 | [gazebo_sim_yumusak_inis](gazebo_simulations/gazebo_sim_yumusak_inis) | Rüzgârlı havada tek dronla yumuşak iniş | PX4 SITL, Gazebo WindEffects (README'de canlı doğrulama durumu belirtilmiştir) |
+
+## RF Spektrum ve Şelale (Waterfall) İzleme Çalışması
+
+| Klasör | Çalışma | Araçlar / Notlar |
+|---|---|---|
+| [rf_spectrum_waterfall_monitor](rf_spectrum_waterfall_monitor) | 2.4 GHz kanal bazlı spektrum, şelale (waterfall) ve kanal kirliliği monitörü (Kanal 1–13, özellikle 12/13) | ESP32, Ebyte E01-ML01DP5 (
+RF24L01+ PA+LNA), WebSerial (web/index.html) |
